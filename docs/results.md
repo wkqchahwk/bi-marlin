@@ -76,3 +76,9 @@ The 1.20x is specific to this measured setup (model, batch 16 × 128 tokens, thi
 - **BF16 through the vLLM patch (end-to-end).** The kernel's BF16 path is validated on A100, and the patch function accepts an `act_dtype`, but the measured e2e setup used the FP16 default; BF16 activations fall back to stock under that default.
 - **Other GPUs / FP8-tensor-core parts.** No results on Hopper/Blackwell-class parts, where upstream CUTLASS FP8 batch-invariant paths exist and the tradeoff differs.
 - **Provenance of every EXP number.** Some intermediate experiment reports exist only as consolidated tables in the original `RESULTS_FINAL.md`; the raw JSON/logs were kept in the research archive (`kaggle/output_*/`) and are not shipped here. See [experiments.md](experiments.md) for which numbers trace to which summary file, and where the gaps are.
+
+## Post-v0.1.0 updates (EXP16–EXP24)
+
+- **Repeatability (EXP16, T4):** virtual-path ratios at M=256 were 0.941–0.977 and at M=512 0.889–0.924 in a fresh session — consistent with EXP15 within session variance (±5%).
+- **A100 parity with stages=4 (EXP15-A100):** M=256 ratios 0.53–0.90 and M=512 ratios 0.49–0.79 across shapes; on A100 the auto kernel's larger SM count and deeper pipeline widen the large-M gap relative to T4. M≤64 remains ≥0.94.
+- **Rejected variants (all measured, see DECISIONS D11):** part1-only scheduling, concurrent-stream chunking, CUDA graphs, virtual P0>1 (slice bijection breakage), fixed iters=k_tiles/2 (capacity violation for part2>gridDim shapes), round-based mode2 (correct but slower), (64,128) tile config (slower), FP16 partial reduction (deadlocks with atomics off; rejected at bind time).
