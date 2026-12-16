@@ -107,6 +107,53 @@ def _load_ext():
     return _EXT
 
 
+def _check_activation(a, packed):
+    """Validate activations against a packed weight.
+
+    Raises TypeError/ValueError (never assert) so the checks also hold
+    under `python -O`. Runs before the extension is loaded, so misuse is
+    reported without needing a CUDA build.
+    """
+    if not torch.is_tensor(a):
+        raise TypeError(f"activations must be a torch.Tensor, got {type(a).__name__}")
+    if a.dim() != 2:
+        raise ValueError(f"activations must be 2D (M, K), got shape {tuple(a.shape)}")
+    if a.dtype != packed.act_dtype:
+        raise ValueError(
+            f"activation dtype {a.dtype} != packed act_dtype {packed.act_dtype}; "
+            "repack with prepare_fp8_marlin(..., act_dtype=...) matching the activations"
+        )
+    if a.shape[1] != packed.size_k:
+        raise ValueError(
+            f"activation K={a.shape[1]} != packed weight K={packed.size_k}"
+        )
+    if not a.is_cuda:
+        raise ValueError("activations must be on a CUDA device")
+
+
+def _workspace_for(packed, device):
+    """Return the per-packed lock/workspace buffer for `device`.
+
+    Reallocates when the packed weights are first used on a different
+    device than the one the existing buffer was allocated on.
+    """
+    ws = packed._workspace
+    if ws is None or ws.device != device:
+        sms = torch.cuda.get_device_properties(device).multi_processor_count
+        # Locks are indexed per in-flight tile slice; over-allocate generously.
+        ws = torch.zeros(sms * 64, dtype=torch.int32, device=device)
+        packed._workspace = ws
+    return ws
+
+
+def _check_finite(name, t):
+    """Load-time sanity: scales/bias with NaN/Inf would silently poison every row."""
+    if t is None:
+        return
+    if not bool(torch.isfinite(t.float()).all()):
+        raise ValueError(f"{name} contains non-finite values")
+
+
 def _round_up(x, y):
     return ((x + y - 1) // y) * y
 
@@ -198,9 +245,46 @@ def prepare_fp8_marlin(
     (K/group_size, N) group scales (group_size=128).
     Returns a PackedFP8 usable with `apply` for any batch size.
     """
-    ext = _load_ext()
-    assert w_fp8.dtype == torch.float8_e4m3fn and w_fp8.is_cuda
+    if not torch.is_tensor(w_fp8):
+        raise TypeError(f"w_fp8 must be a torch.Tensor, got {type(w_fp8).__name__}")
+    if w_fp8.dim() != 2:
+        raise ValueError(f"w_fp8 must be 2D (N, K), got shape {tuple(w_fp8.shape)}")
+    if w_fp8.dtype != torch.float8_e4m3fn:
+        raise ValueError(f"w_fp8 must be float8_e4m3fn, got {w_fp8.dtype}")
+    if act_dtype not in (torch.float16, torch.bfloat16):
+        raise ValueError(f"act_dtype must be float16 or bfloat16, got {act_dtype}")
+    if group_size not in (-1, 128):
+        raise ValueError(f"group_size must be -1 or 128, got {group_size}")
+    if not torch.is_tensor(w_scale):
+        raise TypeError(f"w_scale must be a torch.Tensor, got {type(w_scale).__name__}")
     N, K = w_fp8.shape
+    if group_size == 128:
+        if K % 128 != 0:
+            raise ValueError(f"group_size=128 requires K divisible by 128, got K={K}")
+        if w_scale.numel() != (K // 128) * N:
+            raise ValueError(
+                f"group_size=128 w_scale must have (K/128)*N={(K // 128) * N} "
+                f"elements, got shape {tuple(w_scale.shape)}"
+            )
+    elif w_scale.numel() not in (1, N):
+        raise ValueError(
+            f"group_size=-1 w_scale must be scalar or have N={N} elements, "
+            f"got shape {tuple(w_scale.shape)}"
+        )
+    if bias is not None:
+        if not torch.is_tensor(bias):
+            raise TypeError(
+                f"bias must be a torch.Tensor or None, got {type(bias).__name__}"
+            )
+        if bias.numel() != N:
+            raise ValueError(
+                f"bias must have N={N} elements, got shape {tuple(bias.shape)}"
+            )
+    _check_finite("w_scale", w_scale)
+    _check_finite("bias", bias)
+    if not w_fp8.is_cuda:
+        raise ValueError("w_fp8 must be on a CUDA device")
+    ext = _load_ext()
     padded_n, padded_k = _marlin_padded_nk(N, K, group_size)
 
     # Pack FP8 (N,K) -> int32 (N,K/4) -> transpose (K/4,N) -> pad -> repack.
@@ -241,19 +325,15 @@ def apply(
 ) -> torch.Tensor:
     """Y = A @ W^T for A (M,K) fp16, any M. Bitwise invariant to M and to
     row position for a fixed (packed, fixed_m_blocks, use_fp32_reduce)."""
+    _check_activation(a, packed)
     ext = _load_ext()
-    assert a.dtype == packed.act_dtype and a.is_cuda, (a.dtype, packed.act_dtype)
     M, K = a.shape
-    assert K == packed.size_k
     a = a.contiguous()
     if packed.padded_k != K:
         a = F.pad(a, (0, packed.padded_k - K))
-    if packed._workspace is None:
-        sms = torch.cuda.get_device_properties(a.device).multi_processor_count
-        # locks are indexed per in-flight tile slice; over-allocate generously
-        packed._workspace = torch.zeros(sms * 64, dtype=torch.int32, device=a.device)
+    ws = _workspace_for(packed, a.device)
     out = ext.marlin_gemm(
-        a, packed.qweight, packed.bias, packed.scales, packed._workspace,
+        a, packed.qweight, packed.bias, packed.scales, ws,
         M, packed.padded_n, packed.padded_k, use_fp32_reduce, fixed_m_blocks,
     )
     if packed.padded_n != packed.size_n:
@@ -280,6 +360,7 @@ def apply_chunked(
     Chunked launches keep every launch in the parallel=1 regime for any
     total M, at the cost of reloading weights per chunk.
     """
+    _check_activation(a, packed)
     chunk = fixed_m_blocks * 16
     M = a.shape[0]
     if M <= chunk:
@@ -302,17 +383,13 @@ def apply_chunked_fast(
     """`apply_chunked` without per-chunk allocation/cat overhead: writes
     each chunk directly into a preallocated (padded) output buffer.
     Always uses FP32 reduction (see binding guard)."""
+    _check_activation(a, packed)
     ext = _load_ext()
-    assert a.dtype == packed.act_dtype and a.is_cuda, (a.dtype, packed.act_dtype)
     M, K = a.shape
-    assert K == packed.size_k
     a = a.contiguous()
     if packed.padded_k != K:
         a = F.pad(a, (0, packed.padded_k - K))
-    if packed._workspace is None:
-        sms = torch.cuda.get_device_properties(a.device).multi_processor_count
-        packed._workspace = torch.zeros(sms * 64, dtype=torch.int32, device=a.device)
-    ws = packed._workspace
+    ws = _workspace_for(packed, a.device)
     out = torch.empty((M, packed.padded_n), device=a.device, dtype=a.dtype)
     chunk = fixed_m_blocks * 16
     for i in range(0, M, chunk):
@@ -335,19 +412,16 @@ def apply_chunked_cpp(
 ) -> torch.Tensor:
     """`apply_chunked_fast` with the chunk loop inside the C++ binding
     (single pybind call, no per-chunk Python or cat overhead)."""
+    _check_activation(a, packed)
     ext = _load_ext()
-    assert a.dtype == packed.act_dtype and a.is_cuda, (a.dtype, packed.act_dtype)
     M, K = a.shape
-    assert K == packed.size_k
     a = a.contiguous()
     if packed.padded_k != K:
         a = F.pad(a, (0, packed.padded_k - K))
-    if packed._workspace is None:
-        sms = torch.cuda.get_device_properties(a.device).multi_processor_count
-        packed._workspace = torch.zeros(sms * 64, dtype=torch.int32, device=a.device)
+    ws = _workspace_for(packed, a.device)
     out = torch.empty((M, packed.padded_n), device=a.device, dtype=a.dtype)
     ext.marlin_gemm_chunked(
-        a, packed.qweight, packed.bias, packed.scales, packed._workspace,
+        a, packed.qweight, packed.bias, packed.scales, ws,
         out, M, packed.padded_n, packed.padded_k,
         fixed_m_blocks * 16, fixed_m_blocks,
     )
@@ -368,20 +442,17 @@ def apply_virtual(
     """Single-launch virtual-parallel path: the kernel internally groups
     row-chunks and replays a prob_m-independent slice partitioning
     (P0 chosen in the binding from shape/SM count only)."""
+    _check_activation(a, packed)
     ext = _load_ext()
-    assert a.dtype == packed.act_dtype and a.is_cuda, (a.dtype, packed.act_dtype)
     M, K = a.shape
-    assert K == packed.size_k
     a = a.contiguous()
     if packed.padded_k != K:
         a = F.pad(a, (0, packed.padded_k - K))
-    sms = torch.cuda.get_device_properties(a.device).multi_processor_count
     if fresh_workspace:
+        sms = torch.cuda.get_device_properties(a.device).multi_processor_count
         ws = torch.zeros(sms * 64, dtype=torch.int32, device=a.device)
     else:
-        if packed._workspace is None:
-            packed._workspace = torch.zeros(sms * 64, dtype=torch.int32, device=a.device)
-        ws = packed._workspace
+        ws = _workspace_for(packed, a.device)
     out = torch.empty((M, packed.padded_n), device=a.device, dtype=a.dtype)
     ext.marlin_gemm_virtual(
         a, packed.qweight, packed.bias, packed.scales, ws,
@@ -394,6 +465,7 @@ def apply_virtual(
 
 
 def apply_adaptive_virtual(a: torch.Tensor, packed: PackedFP8) -> torch.Tensor:
+    _check_activation(a, packed)
     fb = 2 if (a.shape[0] <= 32 or packed.group_size > 0) else 4
     return apply_virtual(a, packed, fixed_m_blocks=fb)
 
@@ -411,5 +483,6 @@ def apply_adaptive(a: torch.Tensor, packed: PackedFP8) -> torch.Tensor:
     # group-128 scales: only the fb=1/fb=2 template instantiations exist
     # (fb=4/group8 is not emitted by nvcc for sm75 -- see kernel_selector.h),
     # so group-scaled weights always use fb=2.
+    _check_activation(a, packed)
     fb = 2 if (a.shape[0] <= 32 or packed.group_size > 0) else 4
     return apply_chunked_cpp(a, packed, fixed_m_blocks=fb)
