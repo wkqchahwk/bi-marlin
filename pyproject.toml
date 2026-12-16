@@ -31,8 +31,8 @@ dev = ["ruff", "pytest"]
 all = ["ruff", "pytest"]
 
 [project.urls]
-Homepage = "https://github.com/bi-marlin/bi-marlin"
-Repository = "https://github.com/bi-marlin/bi-marlin"
+Homepage = "https://github.com/wkqchahwk/bi-marlin"
+Repository = "https://github.com/wkqchahwk/bi-marlin"
 
 [tool.setuptools]
 packages = ["bi_marlin"]

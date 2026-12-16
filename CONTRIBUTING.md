@@ -17,7 +17,7 @@ Requirements:
   reference tests run anywhere.
 
 ```bash
-git clone https://github.com/bi-marlin/bi-marlin.git
+git clone https://github.com/wkqchahwk/bi-marlin.git
 cd bi-marlin
 python -m venv .venv
 source .venv/bin/activate        # Windows: .venv\Scripts\activate
