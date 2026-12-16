@@ -72,7 +72,7 @@ All take activations `x` of shape `(M, K)` in `packed.act_dtype` on CUDA, and re
 Notes common to all:
 
 - **`use_fp32_reduce=False` is not a supported option.** That path is coupled to atomic accumulation; forcing atomics off with it deadlocks (measured). The binding rejects the combination — FP32 reduction is mandatory.
-- A dtype mismatch between `x` and `packed.act_dtype` is an error (asserted), as is a `K` mismatch with the packed weight shape.
+- A dtype mismatch between `x` and `packed.act_dtype` raises `ValueError`, as do a `K` mismatch, non-CUDA activations, and (at pack time) wrong scale/bias shapes or non-finite scale/bias values. Validation raises before the CUDA extension is loaded and is not stripped by `python -O`.
 - Non-contiguous inputs are made contiguous internally; padded-`K`/`N` handling is internal.
 
 ## SM gating (FP16 vs BF16)
@@ -87,11 +87,16 @@ Pack for the dtype you run: `prepare_fp8_marlin(..., act_dtype=...)` must match 
 ## vLLM integration
 
 ```python
-from bi_marlin.vllm_integration import patch_vllm_fp8_linear, unpatch_vllm_fp8_linear, BI_PACKED_COUNT
+from bi_marlin.vllm_integration import (
+    patch_vllm_fp8_linear, unpatch_vllm_fp8_linear, verify_bi_packed,
+    BI_PACKED_COUNT, BI_SEEN_COUNT,
+)
 
-patch_vllm_fp8_linear()    # act_dtype=torch.float16 by default; idempotent
-unpatch_vllm_fp8_linear()  # restore the original upstream methods
-print(BI_PACKED_COUNT[0])  # layers successfully packed since import (one-element counter)
+patch_vllm_fp8_linear()             # act_dtype=None (auto) by default; idempotent
+patch_vllm_fp8_linear(strict=True)  # fail-closed variant (fresh process/patch)
+unpatch_vllm_fp8_linear()           # restore the original upstream methods
+n = verify_bi_packed()              # raises unless every seen FP8 layer packed
+print(BI_PACKED_COUNT[0], BI_SEEN_COUNT[0])  # packed / seen this patch session
 ```
 
-`patch_vllm_fp8_linear(act_dtype=torch.float16)` must be called before the model is loaded. It captures each FP8 layer's weights before upstream repacking, packs them once with `prepare_fp8_marlin`, and routes activations matching `act_dtype` through `apply_adaptive_virtual`. Layers that fail to pack, or activations whose dtype differs from `act_dtype` (FP16 by default — the measured v1 setup; an SM80+ build is required to pass `torch.bfloat16`), fall back to the stock upstream path. `BI_PACKED_COUNT` is a one-element list counter incremented per successfully packed layer, for verifying coverage. See [vllm-integration.md](vllm-integration.md) for the step-by-step guide and troubleshooting.
+`patch_vllm_fp8_linear(act_dtype=None, strict=False)` must be called before the model is loaded. It captures each FP8 layer's weights before upstream repacking, packs them once with `prepare_fp8_marlin`, and routes activations matching the packed dtype through `apply_adaptive_virtual`. With `act_dtype=None` the pack dtype is auto-detected per layer (explicit argument > vLLM model-config dtype recorded on `Fp8LinearMethod.input_dtype` > layer bias dtype > torch default > float16 with a warning); pass `torch.bfloat16` explicitly only on an SM80+ build. By default a layer that fails to pack (or a runtime dtype/bias mismatch) falls back to the stock upstream path with a warning; with `strict=True` pack failures abort model loading and runtime mismatches raise `RuntimeError`. `verify_bi_packed(expected_layers=None)` raises unless the packed count equals the seen count (and the expected total, when given) — call it after load as a startup health check. `BI_PACKED_COUNT`/`BI_SEEN_COUNT` are one-element list counters for the current patch session (reset by each successful patch call). See [vllm-integration.md](vllm-integration.md) for the step-by-step guide and troubleshooting.

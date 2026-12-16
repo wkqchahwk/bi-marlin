@@ -34,26 +34,6 @@ def _parse_args():
     return p.parse_args()
 
 
-def _packed_count(patch_result, integration_module):
-    """Best-effort packed-layer count from patch_vllm_fp8_linear()'s return
-    value (int / dict / list) or from module-level counters, if exposed."""
-    for cand in (patch_result,
-                 getattr(integration_module, "PACKED_COUNT", None),
-                 getattr(integration_module, "packed_count", None),
-                 getattr(integration_module, "PACKED_LAYERS", None)):
-        if isinstance(cand, bool):
-            continue
-        if isinstance(cand, int):
-            return cand
-        if isinstance(cand, dict):
-            for key in ("packed_layers", "packed_count", "count"):
-                if isinstance(cand.get(key), int):
-                    return cand[key]
-        if isinstance(cand, (list, tuple)):
-            return len(cand)
-    return None
-
-
 def _top_logprobs(out):
     lp = out.outputs[0].logprobs
     vals = []
@@ -88,7 +68,6 @@ def main():
             f"import failed: {exc}") from exc
 
     integration = None
-    patch_result = None
     if args.mode == "patched":
         import bi_marlin
         from bi_marlin import vllm_integration
@@ -98,12 +77,17 @@ def main():
         if callable(load_ext):
             load_ext()
             print("ext loaded", flush=True)
-        patch_result = vllm_integration.patch_vllm_fp8_linear()
+        vllm_integration.patch_vllm_fp8_linear()
     else:
         print("stock mode: no patch", flush=True)
 
     llm = LLM(model=args.model, dtype="float16", gpu_memory_utilization=0.85,
               max_model_len=4096, enforce_eager=True, seed=0)
+    packed_layers = 0
+    if args.mode == "patched":
+        # Fail loudly unless every FP8 layer seen by the patched loader packed.
+        packed_layers = integration.verify_bi_packed()
+        print(f"packed layers verified: {packed_layers}", flush=True)
     sp = SamplingParams(temperature=0, max_tokens=args.output_len, logprobs=5)
     p_short = "The capital of France is"
     p_long = ("Artificial intelligence is transforming the world. " * 40)
@@ -136,8 +120,7 @@ def main():
     dt = time.time() - t0
     res["decode_tok_s_batch16"] = 16 * 128 / dt
     res["decode_s_batch16"] = dt
-    res["packed_layers"] = (0 if args.mode == "stock"
-                            else _packed_count(patch_result, integration))
+    res["packed_layers"] = packed_layers
     res["short_tokens"] = list(alone_short.outputs[0].token_ids)
     res["long_tokens"] = list(alone_long.outputs[0].token_ids)
     print(f"decode batch16 tok/s={res['decode_tok_s_batch16']:.1f} in {dt:.1f}s",

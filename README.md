@@ -9,7 +9,7 @@
 
 ## 한국어 요약
 
-BI-Marlin은 vLLM의 `VLLM_BATCH_INVARIANT=1` 모드에서 Marlin FP8 경로가 호출마다 역양자화(dequant) fallback으로 빠지는 문제를, 고정 설정 Marlin과 가상 병렬(`P0=1`) 단일 런치로 해결하려는 커널입니다. 같은 `PackedFP8` 가중치와 같은 함수를 사용하면 행 출력이 배치 크기·행 위치·다른 행(filler)과 무관하게 비트 단위로 동일합니다(지원 구성 범위 내). v0.1.0의 vLLM 패치는 기본값으로 FP16 활성화를 사용하며, 커널 자체는 SM80+에서 BF16도 검증했습니다. 동적 per-tensor activation scale의 불변성과 large-M/prefill parity는 보장하지 않습니다. 자세한 수치와 한계는 [docs/results.md](docs/results.md)와 아래 Limitations를 참조하세요.
+BI-Marlin은 vLLM의 `VLLM_BATCH_INVARIANT=1` 모드에서 Marlin FP8 경로가 호출마다 역양자화(dequant) fallback으로 빠지는 문제를, 고정 설정 Marlin과 가상 병렬(`P0=1`) 단일 런치로 해결하려는 커널입니다. 같은 `PackedFP8` 가중치와 같은 함수를 사용하면 행 출력이 배치 크기·행 위치·다른 행(filler)과 무관하게 비트 단위로 동일합니다(지원 구성 범위 내). vLLM 패치는 활성화 dtype을 기본으로 자동 탐지(FP16 폴백)하며 strict(fail-closed) 모드와 팩 검증 헬퍼를 지원하고, 커널 자체는 SM80+에서 BF16도 검증했습니다. 동적 per-tensor activation scale의 불변성과 large-M/prefill parity는 보장하지 않습니다. 자세한 수치와 한계는 [docs/results.md](docs/results.md)와 아래 Limitations를 참조하세요.
 
 ## What problem does this solve?
 
@@ -116,7 +116,7 @@ All numbers below are summarized in [docs/results.md](docs/results.md), includin
 
 ## Limitations / honest scope
 
-- **The vLLM patch defaults to FP16 activations** (`patch_vllm_fp8_linear(act_dtype=torch.float16)`); activations whose dtype differs from the patch's `act_dtype` fall back to the stock path. The kernel supports BF16 activations on SM80+ (validated on a real A100), and the patch function accepts an `act_dtype`, but the measured end-to-end setup was FP16.
+- **The vLLM patch packs per-layer for an auto-detected activation dtype** (explicit `act_dtype` > vLLM model-config dtype > layer bias dtype > torch default > FP16); activations whose dtype differs from the packed dtype fall back to the stock path (or raise with `strict=True`). The kernel supports BF16 activations on SM80+ (validated on a real A100), but the measured end-to-end setup was FP16.
 - **Dynamic per-tensor activation scale is NOT batch-invariant**, by construction: the scale depends on the whole batch (amax), so no GEMM fix can make the layer invariant. This is an activation-scheme property, not a kernel bug. (A static per-tensor *weight* scale is fine and supported.)
 - **Large-M parity is not at 1.0x.** T4: `M=256` 0.94–1.01x, `M=512` ~0.89–0.94x. A100: `M=256` 0.53–0.90x, `M=512` 0.49–0.79x. The gap grows with `M` because auto Marlin's `M`-dependent K-partitioning schedule is better at large `M`; this cost is inherent to fixing the schedule.
 - **Prefill parity is out of scope.** The project targets the decode regime; prefill invariance is tested, but no prefill speed parity is claimed.

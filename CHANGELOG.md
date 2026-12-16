@@ -7,6 +7,37 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `verify_bi_packed()` startup check and `BI_SEEN_COUNT` session counter in
+  the vLLM integration; `strict=True` fail-closed mode (pack failures abort
+  model loading; runtime dtype/bias mismatches raise instead of silently
+  falling back to stock).
+- CPU test suites for `_core` input validation and for the vLLM patch logic
+  (fake-vLLM harness); CPU CI now runs the full `tests/` directory (GPU
+  modules skip when no CUDA device is present).
+
+### Changed
+
+- `patch_vllm_fp8_linear()` now takes `act_dtype=None` (auto-detect per
+  layer from vLLM model-config metadata) instead of defaulting to FP16;
+  invalid values raise `ValueError` immediately. `BI_PACKED_COUNT` now
+  counts the current patch session (reset on patch), not since import.
+- Public `_core` entry points raise `TypeError`/`ValueError` for invalid
+  inputs instead of `assert` (dtype/K/device/shape checks, load-time
+  scale/bias shape and finiteness validation, per-device workspace
+  allocation).
+
+### Fixed
+
+- Block-quant scale expansion in the vLLM patch now follows vLLM's canonical
+  `(N-blocks, K-blocks)` layout resolved from `weight_block_size` metadata.
+  The previous shape-matching heuristic could misinterpret square layers
+  (shape-ambiguous) and silently mis-scale their output channels while
+  invariance checks still passed.
+- Recorded the tested vLLM version (0.35.0, recovered from the research
+  archive e2e log) in the integration docs.
+
 ## [0.1.0] - 2026-12-16
 
 Initial open-source release, published from the research archive
