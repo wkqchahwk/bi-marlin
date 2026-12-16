@@ -24,7 +24,9 @@ dependencies = ["torch"]
 
 [project.optional-dependencies]
 # vLLM is an integration target, not a dependency: install a compatible
-# vLLM yourself. The extra exists so `.[vllm]` is accepted.
+# vLLM yourself. The extra exists so `.[vllm]` is accepted. Tested
+# end-to-end against vllm==0.35.0 (see docs/vllm-integration.md); the
+# extra intentionally does not pin a version — pin your own deployment.
 vllm = []
 test = ["pytest"]
 dev = ["ruff", "pytest"]

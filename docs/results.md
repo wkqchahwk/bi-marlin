@@ -51,7 +51,7 @@ BF16 execution on real SM80 hardware is therefore validated for the *kernel*; no
 
 ## (d) End-to-end vLLM
 
-Setup: Qwen3-0.6B-FP8 (block-128 FP8), FP16, greedy decoding, `VLLM_BATCH_INVARIANT=1` with the BI-Marlin patch, on the A100 above.
+Setup: Qwen3-0.6B-FP8 (block-128 FP8), FP16, greedy decoding, `VLLM_BATCH_INVARIANT=1` with the BI-Marlin patch, vLLM 0.35.0 (recovered from the research archive log), on the A100 above.
 
 | Check | Result |
 |---|---|

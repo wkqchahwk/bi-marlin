@@ -5,8 +5,8 @@
 Please report security issues **privately** — do not open a public issue.
 
 - Preferred: use GitHub's private vulnerability reporting
-  (*Security → Report a vulnerability* on this repository), or
-- Email the maintainers at: TODO: maintainers email
+  (*Security → Report a vulnerability* on this repository):
+  https://github.com/wkqchahwk/bi-marlin/security/advisories/new
 
 We will acknowledge receipt and coordinate a fix and disclosure timeline
 with you.

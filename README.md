@@ -112,7 +112,7 @@ All numbers below are summarized in [docs/results.md](docs/results.md), includin
 | T4 (SM75, FP16) chunked adaptive parity vs auto Marlin | `M <= 128`: **>= 0.99** (mostly 1.0–1.4x) |
 | T4 virtual-parallel (`P0=1`) parity | `M=256`: 0.97–1.01x; `M=512`: 0.90–0.94x |
 | A100-PCIE-40GB (SM80) | BF16 tests **ALL PASS**, FP16 regression **ALL PASS**; exp15 parity `M=1–64`: 0.94–1.42x, `M=256`: 0.53–0.90x, `M=512`: 0.49–0.79x |
-| End-to-end vLLM (Qwen3-0.6B-FP8) | 112/112 FP8 layers patched; greedy tokens/logprobs bitwise identical alone vs batched; tokens 32/32 match stock; batch-16 decode **934.9 vs 780.1 tok/s (1.20x)** vs stock BI-off in the measured setup |
+| End-to-end vLLM (Qwen3-0.6B-FP8, vLLM 0.35.0) | 112/112 FP8 layers patched; greedy tokens/logprobs bitwise identical alone vs batched; tokens 32/32 match stock; batch-16 decode **934.9 vs 780.1 tok/s (1.20x)** vs stock BI-off in the measured setup |
 
 ## Limitations / honest scope
 
@@ -132,6 +132,7 @@ All numbers below are summarized in [docs/results.md](docs/results.md), includin
 │   ├── api.md               # public API reference
 │   ├── results.md           # consolidated measurements
 │   ├── experiments.md       # experiment index (hypothesis / verdict / evidence)
+│   ├── SERVING_READINESS.md # serving-readiness gaps tracked post-v0.1.0
 │   ├── vllm-integration.md  # step-by-step vLLM patch guide
 │   └── research/            # archived research notes (2026-12-15)
 ├── assets/diagrams/         # mermaid sources for the figures above
@@ -148,6 +149,7 @@ The `bi_marlin` package (kernel entry points plus `vllm_integration`), tests, an
 - [API reference](docs/api.md) — `prepare_fp8_marlin`, `PackedFP8`, the `apply_*` functions, and the exact invariance contract
 - [Results](docs/results.md) — consolidated parity/invariance tables and methodology
 - [Experiments](docs/experiments.md) — EXP-by-EXP index from the Triton prototype to end-to-end vLLM
+- [Serving readiness](docs/SERVING_READINESS.md) — what remains before real serving use (integration form, fail-closed behavior, packaging)
 - [vLLM integration](docs/vllm-integration.md) — running the patch in vLLM, fallback behavior, troubleshooting
 - [Archived research notes](docs/research/DECISIONS.md) — the original decision log and companion documents, copied for provenance
 

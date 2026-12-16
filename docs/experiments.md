@@ -75,7 +75,7 @@ A narrative index of the research experiments behind BI-Marlin: hypothesis, verd
 - **Hypothesis:** capturing pre-repack FP8 weights in `process_weights_after_loading`, packing them once with `prepare_fp8_marlin`, and routing FP16 activations through `apply_adaptive_virtual` makes a real FP8 model batch-invariant without the per-call BF16 fallback — and faster than stock in the measured setup.
 - **Verdict:** *Adopted (patch v1, FP16 default).* On Qwen3-0.6B-FP8 / A100: 112/112 layers patched, greedy tokens/logprobs bitwise identical alone vs batched, 32/32 tokens matching stock, batch-16 decode 934.9 vs 780.1 tok/s (1.20x). Fallback to the stock path is retained for pack failures and activation-dtype mismatches (`act_dtype`, FP16 by default).
 - **Evidence:** `RESULTS_FINAL.md` e2e section; the research experiment script (`bi_e2e_experiment.py` in the archive) shows the patch mechanics.
-- **Gap:** the shipped summaries do not record the exact vLLM version used — see the version caveat in [vllm-integration.md](vllm-integration.md).
+- **Version:** the e2e run used vLLM 0.35.0 (recovered from the research archive's e2e log; see [vllm-integration.md](vllm-integration.md)). Exact PyTorch/CUDA patch versions remain unrecorded in the archive.
 
 ## Documentation gaps (honest list)
 

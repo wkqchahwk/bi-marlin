@@ -11,8 +11,9 @@ discretion for conduct that violates the Covenant.
 
 ## Enforcement
 
-Report unacceptable behavior to the maintainers at:
+Report unacceptable behavior to the maintainers privately via GitHub
+(the repository's private vulnerability reporting channel):
 
-TODO: maintainers email
+https://github.com/wkqchahwk/bi-marlin/security/advisories/new
 
 Reports are kept confidential and reviewed by the maintainer team.
