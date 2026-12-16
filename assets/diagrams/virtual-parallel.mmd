@@ -1,0 +1,13 @@
+flowchart TD
+    X["Activations x with shape (M, K)"]
+    CHUNK["Chunked path<br/>fixed-size row chunks, one launch per chunk<br/>parallel=1 regime in every launch"]
+    VIRT["Virtual-parallel path P0=1<br/>row chunks grouped inside the kernel<br/>prob_m-independent slice partitioning, one launch"]
+    TILE["Same thread tile for fb=2 and fb=4<br/>thread_k=64, thread_n=256"]
+    RED["Fixed-order FP32 global reduction<br/>atomics off"]
+    Y["Same output for a given row<br/>across M, position and filler"]
+    X --> CHUNK
+    X --> VIRT
+    CHUNK --> TILE
+    VIRT --> TILE
+    TILE --> RED
+    RED --> Y

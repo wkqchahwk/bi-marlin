@@ -1,0 +1,10 @@
+include LICENSE
+include NOTICE
+include THIRD_PARTY_NOTICES.md
+include README.md
+include bi_marlin/py.typed
+include bi_marlin/csrc/LICENSE.vllm-marlin
+recursive-include bi_marlin/csrc *.cu *.cuh *.h *.hpp *.hxx
+global-exclude *.pyc
+global-exclude __pycache__
+prune bi_marlin/__pycache__

@@ -1,0 +1,17 @@
+flowchart TD
+    L["vLLM Fp8LinearMethod layers"]
+    P["patch_vllm_fp8_linear<br/>capture weights before upstream repack"]
+    PREP["prepare_fp8_marlin<br/>pack FP8 weights and scales once"]
+    PACKED["PackedFP8"]
+    APP["apply_adaptive_virtual<br/>single kernel launch"]
+    KERN["Fixed-config Marlin virtual parallel P0=1<br/>atomics off, FP32 reduction"]
+    OUT["Output rows bitwise independent<br/>of M, position and filler"]
+    FB["Stock vLLM path<br/>fallback"]
+    L --> P
+    P -->|"process_weights_after_loading"| PREP
+    PREP --> PACKED
+    PACKED --> APP
+    APP --> KERN
+    KERN --> OUT
+    P -.->|"pack fails"| FB
+    APP -.->|"no packed weights or activation dtype mismatch"| FB

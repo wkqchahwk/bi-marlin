@@ -1,0 +1,62 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+*.egg-info/
+.eggs/
+build/
+dist/
+.venv/
+venv/
+env/
+
+# CUDA build artifacts
+# Note: torch's CUDA extension cache (e.g. ~/.cache/torch_extensions/ on
+# Linux, %USERPROFILE%\.cache\torch_extensions on Windows) lives outside
+# the repo; nothing from it should be committed. Local build outputs do:
+*.so
+*.o
+*.obj
+*.a
+*.lib
+*.dll
+*.dylib
+*.pdb
+*.exp
+*.ilk
+
+# Notebooks
+.ipynb_checkpoints/
+*.ipynb_checkpoints
+
+# Logs and raw result dumps (keep curated markdown summaries tracked)
+*.log
+!results/*.md
+results/raw/
+kaggle/output_*/
+output_*/
+*.jsonl
+
+# Secrets / local env
+.env
+.env.*
+!.env.example
+
+# IDE / editors
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# OS
+.DS_Store
+Thumbs.db
+Desktop.ini
+
+# Misc caches
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/

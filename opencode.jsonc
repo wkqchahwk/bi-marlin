@@ -1,0 +1,6 @@
+{
+  // Project config for bi-marlin. Maintainer subagents are discovered from
+  // .opencode/agents/*.md; this file only pins the schema and default agent.
+  "$schema": "https://opencode.ai/config.json",
+  "default_agent": "build",
+}

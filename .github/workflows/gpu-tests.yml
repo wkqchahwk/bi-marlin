@@ -1,0 +1,37 @@
+name: GPU Tests
+
+# Manual-only: GPU tests need a self-hosted runner with a real NVIDIA GPU.
+# This workflow intentionally has no push/pull_request trigger.
+on:
+  workflow_dispatch:
+
+jobs:
+  gpu-tests:
+    # Runner requirements:
+    #   - Labels: self-hosted, linux, cuda
+    #   - NVIDIA GPU: SM75+ for FP16 path, SM80+ for BF16 path
+    #   - CUDA toolkit (nvcc) matching the installed PyTorch build
+    runs-on: [self-hosted, linux, cuda]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Check for a GPU (skip cleanly if absent)
+        id: gpu_check
+        run: |
+          if command -v nvidia-smi >/dev/null 2>&1 && nvidia-smi -L >/dev/null 2>&1; then
+            echo "has_gpu=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "has_gpu=false" >> "$GITHUB_OUTPUT"
+            echo "No usable GPU on this runner; skipping GPU tests."
+          fi
+      - name: Install bi-marlin (editable) and pytest
+        if: steps.gpu_check.outputs.has_gpu == 'true'
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install --no-build-isolation -e .
+          python -m pip install pytest
+      - name: Run GPU tests
+        if: steps.gpu_check.outputs.has_gpu == 'true'
+        run: pytest tests/test_bi_marlin.py tests/test_bi_marlin_bf16.py -q

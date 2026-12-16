@@ -1,0 +1,51 @@
+[build-system]
+requires = ["setuptools>=61", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "bi-marlin"
+# Keep in sync with __version__ in bi_marlin/_version.py.
+version = "0.1.0"
+description = "BI-Marlin — Batch-Invariant FP8 W8A16 Marlin Kernels for vLLM"
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "Apache-2.0" }
+authors = [{ name = "BI-Marlin contributors" }]
+keywords = ["batch-invariant", "marlin", "fp8", "vllm", "cuda"]
+classifiers = [
+    "License :: OSI Approved :: Apache Software License",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+]
+# Tested with torch 2.x; intentionally no upper bound pinned.
+dependencies = ["torch"]
+
+[project.optional-dependencies]
+# vLLM is an integration target, not a dependency: install a compatible
+# vLLM yourself. The extra exists so `.[vllm]` is accepted.
+vllm = []
+test = ["pytest"]
+dev = ["ruff", "pytest"]
+all = ["ruff", "pytest"]
+
+[project.urls]
+Homepage = "https://github.com/bi-marlin/bi-marlin"
+Repository = "https://github.com/bi-marlin/bi-marlin"
+
+[tool.setuptools]
+packages = ["bi_marlin"]
+
+[tool.setuptools.package-data]
+bi_marlin = ["csrc/**/*.*", "py.typed"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py310"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = [
+    "gpu: requires a CUDA GPU",
+]

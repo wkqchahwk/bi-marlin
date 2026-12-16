@@ -1,0 +1,22 @@
+cff-version: 1.2.0
+message: "If you use this software, please cite it as below."
+title: BI-Marlin
+abstract: >-
+  A batch-invariant, fixed-configuration Marlin FP8 W8A16 CUDA kernel whose
+  outputs are bit-identical regardless of batch composition.
+authors:
+  - name: bi-marlin contributors
+    given-names: bi-marlin
+    family-names: contributors
+version: 0.1.0
+date-released: 2026-12-16
+license: Apache-2.0
+repository-code: https://github.com/bi-marlin/bi-marlin
+keywords:
+  - cuda
+  - marlin
+  - batch-invariance
+  - fp8
+  - quantization
+  - vllm
+  - inference

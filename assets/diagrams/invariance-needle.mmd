@@ -1,0 +1,23 @@
+flowchart LR
+    subgraph A["Needle alone"]
+        N1["needle row"]
+        O1["output row"]
+        N1 --> O1
+    end
+    subgraph B["Needle at front, 100x filler behind"]
+        N2["needle row"]
+        F1["filler rows"]
+        O2["output row"]
+        N2 --> O2
+        F1 --> O2
+    end
+    subgraph C["Needle at back, 100x filler in front"]
+        F2["filler rows"]
+        N3["needle row"]
+        O3["output row"]
+        F2 --> O3
+        N3 --> O3
+    end
+    O1 --> EQ["bitwise equal<br/>torch.equal on the needle row"]
+    O2 --> EQ
+    O3 --> EQ
