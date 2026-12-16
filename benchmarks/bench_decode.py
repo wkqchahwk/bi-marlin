@@ -170,7 +170,7 @@ def main():
     try:
         upstream = _load_upstream()
         upstream_status = f"available (vllm {upstream[0]})"
-    except Exception as exc:  # vllm missing/version drift: dequant baseline
+    except Exception as exc:  # noqa: BLE001 - vllm missing/version drift: dequant baseline
         upstream = None
         upstream_status = f"unavailable ({exc!r}); using cached dequant baseline"
 
@@ -192,11 +192,11 @@ def main():
             try:
                 baseline_call = _make_upstream_call(upstream, w_deq, N, K)
                 baseline_kind = "upstream_auto_marlin"
-            except Exception as exc:
+            except Exception as exc:  # noqa: BLE001 - upstream API drift: cached dequant fallback
                 print(f"upstream Marlin setup failed for {N}x{K} ({exc!r}); "
                       "falling back to cached dequant baseline", flush=True)
         if baseline_call is None:
-            baseline_call = lambda a, w=w_deq: a @ w.T  # noqa: E731
+            baseline_call = lambda a, w=w_deq: a @ w.T
 
         row_extra = {}
         if args.check_invariance:
@@ -206,8 +206,8 @@ def main():
         for M in m_list:
             a = (torch.randn(M, K) * 0.5).cuda().to(act_dtype)
             methods = {
-                "ours": lambda a=a: apply_adaptive_virtual(a, packed),
-                "baseline": lambda a=a: baseline_call(a),
+                "ours": lambda a=a, p=packed: apply_adaptive_virtual(a, p),
+                "baseline": lambda a=a, bc=baseline_call: bc(a),
             }
             med = bench_interleaved(methods, warmup=args.warmup,
                                     iters=args.iters, rounds=args.rounds)

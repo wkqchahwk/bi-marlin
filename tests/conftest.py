@@ -22,7 +22,7 @@ def cc_at_least_8() -> bool:
         return False
     try:
         return torch.cuda.get_device_capability()[0] >= 8
-    except Exception:
+    except Exception:  # noqa: BLE001 - capability probe must never fail test collection
         return False
 
 
