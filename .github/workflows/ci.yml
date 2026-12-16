@@ -39,6 +39,7 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
           python -m pip install pytest
-      # The CPU reference tests must pass without any GPU present.
-      - name: Run CPU reference tests
-        run: pytest tests/test_cpu_reference.py -q
+      # The CPU test files must pass without any GPU present; the GPU
+      # test modules skip themselves when no CUDA device is available.
+      - name: Run CPU tests
+        run: pytest tests/ -q
